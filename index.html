@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+    <meta charset="UTF-8">
+    <title>Wiskunde Expert Plotter</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; background: #f0f2f5; margin: 0; padding: 20px; }
+        .panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); display: inline-block; }
+        canvas { background: white; border: 1px solid #ccc; margin-top: 15px; cursor: crosshair; }
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; text-align: left; }
+        .full-width { grid-column: span 2; }
+        input[type="text"] { width: 100%; padding: 8px; box-sizing: border-box; }
+        .legend { display: flex; justify-content: space-around; font-size: 0.8em; margin-top: 5px; }
+        .f { color: blue; } .df { color: red; } .int { color: green; }
+    </style>
+</head>
+<body>
+
+    <div class="panel">
+        <h2>Analyse Plotter</h2>
+        <div class="controls">
+            <div class="full-width">
+                <label>Functie f(x):</label>
+                <input type="text" id="formula" value="Math.pow(x, 2)" oninput="tekenAlles()">
+            </div>
+            <div>
+                <label>Zoom:</label>
+                <input type="range" id="zoom" min="10" max="150" value="40" oninput="tekenAlles()">
+            </div>
+            <div>
+                <label>Opties:</label><br>
+                <input type="checkbox" id="showDeriv" onchange="tekenAlles()"> Afgeleide (rood)<br>
+                <input type="checkbox" id="showInteg" onchange="tekenAlles()"> Integraal (groen)
+            </div>
+        </div>
+
+        <canvas id="canvas" width="600" height="400"></canvas>
+        <div class="legend">
+            <span class="f">Blauw: f(x)</span>
+            <span class="df">Rood: f'(x)</span>
+            <span class="int">Groen: ∫f(x)dx</span>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        // De kernfunctie om y te berekenen voor een x
+        function berekenY(formule, x) {
+            try {
+                return eval(formule);
+            } catch (e) { return null; }
+        }
+
+        function tekenAlles() {
+            const formule = document.getElementById('formula').value;
+            const schaal = parseInt(document.getElementById('zoom').value);
+            const w = canvas.width, h = canvas.height;
+            const mx = w/2, my = h/2;
+
+            ctx.clearRect(0, 0, w, h);
+            
+            // Assen tekenen
+            ctx.strokeStyle = '#eee';
+            ctx.beginPath();
+            for(let i=0; i<w; i+=schaal) { ctx.moveTo(i,0); ctx.lineTo(i,h); ctx.moveTo(0,i); ctx.lineTo(w,i); }
+            ctx.stroke();
+            ctx.strokeStyle = '#999';
+            ctx.beginPath();
+            ctx.moveTo(0, my); ctx.lineTo(w, my); ctx.moveTo(mx, 0); ctx.lineTo(mx, h);
+            ctx.stroke();
+
+            // 1. Teken Hoofdfunctie (Blauw)
+            plotLijn(formule, schaal, 'blue', 2);
+
+            // 2. Teken Afgeleide (Rood)
+            if(document.getElementById('showDeriv').checked) {
+                const h_stap = 0.001;
+                const afgeleideFormule = `( (eval(formule.replace(/x/g, "(" + (x + ${h_stap}) + ")"))) - (eval(formule.replace(/x/g, "(" + x + ")"))) ) / ${h_stap}`;
+                // Voor de afgeleide gebruiken we een trucje: we berekenen het verschil tussen f(x+h) en f(x)
+                plotLijn(formule, schaal, 'red', 1.5, 'deriv');
+            }
+
+            // 3. Teken Integraal (Groen)
+            if(document.getElementById('showInteg').checked) {
+                plotLijn(formule, schaal, 'green', 1.5, 'integ');
+            }
+        }
+
+        function plotLijn(formule, schaal, kleur, dikte, modus = 'normaal') {
+            const w = canvas.width, mx = w/2, my = h = canvas.height / 2;
+            ctx.strokeStyle = kleur;
+            ctx.lineWidth = dikte;
+            ctx.beginPath();
+
+            let integraalSom = 0;
+            let stapGrootte = 1 / schaal; // 1 pixel stap
+
+            for (let px = 0; px <= canvas.width; px++) {
+                let x = (px - mx) / schaal;
+                let y;
+
+                if (modus === 'normaal') {
+                    y = berekenY(formule, x);
+                } else if (modus === 'deriv') {
+                    let h = 0.01;
+                    let y1 = berekenY(formule, x);
+                    let y2 = berekenY(formule, x + h);
+                    y = (y2 - y1) / h;
+                } else if (modus === 'integ') {
+                    // Simpele Riemann-som vanaf x=0
+                    // We berekenen de integraal cumulatief
+                    let huidigeY = berekenY(formule, x) || 0;
+                    integraalSom += huidigeY * stapGrootte;
+                    y = integraalSom;
+                }
+
+                let py = my - (y * schaal);
+                if (px === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.stroke();
+        }
+
+        tekenAlles();
+    </script>
+</body>
+</html>
